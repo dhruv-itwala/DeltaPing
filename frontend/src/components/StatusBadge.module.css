@@ -1,0 +1,42 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.up {
+  background-color: var(--color-status-up-bg);
+  color: var(--color-status-up);
+  border: 1px solid var(--color-status-up-border);
+}
+
+.down {
+  background-color: var(--color-status-down-bg);
+  color: var(--color-status-down);
+  border: 1px solid var(--color-status-down-border);
+}
+
+.paused {
+  background-color: var(--color-status-paused-bg);
+  color: var(--color-status-paused);
+  border: 1px solid var(--color-status-paused-border);
+}
+
+.pending {
+  background-color: var(--color-status-keepalive-bg);
+  color: var(--color-status-keepalive);
+  border: 1px solid var(--color-status-keepalive-border);
+}
+
+.coldboot {
+  background-color: var(--color-status-coldboot-bg);
+  color: var(--color-status-coldboot);
+  border: 1px solid var(--color-status-coldboot-border);
+}
