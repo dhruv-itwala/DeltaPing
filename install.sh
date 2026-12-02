@@ -4,6 +4,7 @@
 # Installs: git, curl, nodejs, cloudflared, and backend npm dependencies
 # ==============================================================================
 
+
 set -e
 
 cd "$(dirname "$0")"
