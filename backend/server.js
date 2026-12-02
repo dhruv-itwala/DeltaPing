@@ -76,14 +76,16 @@ app.use('/auth', authLimiter);
 app.use('/api/auth', authLimiter);
 
 // Initialize delta-google-authentication (User Frontend OAuth)
+const publicBackendBase = (process.env.SELF_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`).replace(/\/+$/, '');
+
 googleAuth.init(app, {
   clientID: process.env.GOOGLE_CLIENT_ID || 'dummy_client_id',
   clientSecret: process.env.GOOGLE_CLIENT_SECRET || 'dummy_client_secret',
   callbackURL:
     process.env.GOOGLE_CALLBACK_URL ||
-    `http://localhost:${PORT}/auth/google/callback`,
+    `${publicBackendBase}/auth/google/callback`,
   jwtSecret: process.env.JWT_SECRET || 'delta_jwt_secret',
-  redirectURL: process.env.FRONTEND_DASHBOARD_URL || 'http://localhost:5173',
+  redirectURL: process.env.FRONTEND_DASHBOARD_URL || process.env.CLIENT_URL || 'http://localhost:5173',
   findOrCreateUser: findOrCreateGoogleUser,
 });
 
