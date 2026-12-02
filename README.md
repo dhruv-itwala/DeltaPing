@@ -106,21 +106,23 @@ npm run dev
 3. For the admin panel: create a separate project and set **Root Directory** to `admin/`.
 4. Add environment variable `VITE_BACKEND_URL`: `https://your-backend.onrender.com` (or `https://deltaping.smcreatives.in` if hosting backend on Termux).
 
-### 3. Android Termux + Cloudflare Tunnel Self-Hosting (`deltaping.smcreatives.in`)
+### 3. Android Termux + Cloudflare Tunnel Backend (`deltaping.smcreatives.in`)
 
-1. Clone this repo inside Termux and run the installer:
+Only `backend/` runs on the Android Termux device (`frontend/` and `admin/` stay on Vercel):
+
+1. Clone the repo inside Termux and enter `backend/`:
    ```bash
-   chmod +x install.sh start.sh update.sh
-   ./install.sh
+   cd backend
+   bash install.sh
    ```
-2. Configure `./config.env` (`PUBLIC_DOMAIN`, `CLOUDFLARE_TUNNEL_TOKEN`, `PORT=5000`) and `./backend/.env`.
+2. Configure `backend/config.env` (`PUBLIC_DOMAIN`, `CLOUDFLARE_TUNNEL_TOKEN`, `PORT=5000`) and `backend/.env`.
 3. Start the backend + Cloudflare Tunnel (automatically reuses an existing `cloudflared` process if already running on the device):
    ```bash
-   ./start.sh
+   bash start.sh
    ```
-4. To pull the latest GitHub updates cleanly without touching your `.env` configs:
+4. To pull the latest GitHub updates cleanly without touching your `.env` configs or `node_modules`:
    ```bash
-   ./update.sh
+   bash update.sh
    ```
 
 ---

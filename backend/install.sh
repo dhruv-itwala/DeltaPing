@@ -1,16 +1,15 @@
 #!/bin/bash
 # ==============================================================================
-# DeltaPing - Android Termux Installation Script
-# Installs: git, curl, nodejs, cloudflared, and backend npm dependencies
+# DeltaPing Backend - Android Termux Installation Script
+# Runs inside backend/ only (frontend & admin are hosted separately on Vercel)
 # ==============================================================================
-
 
 set -e
 
 cd "$(dirname "$0")"
 
 echo "=========================================================="
-echo "      DeltaPing - Android Termux Installation Script      "
+echo "   DeltaPing Backend - Android Termux Install Script      "
 echo "=========================================================="
 
 # 1. Environment Detection & Wake-lock
@@ -108,22 +107,22 @@ else
     fi
 fi
 
-# 4. Install Backend Dependencies (--no-bin-links prevents symlink EACCES on /storage/emulated/0)
+# 4. Install Backend Dependencies (--no-bin-links avoids symlink EACCES on /storage/emulated/0)
 echo ""
 echo "[*] Step 3: Installing DeltaPing backend dependencies..."
-npm --prefix ./backend install --omit=dev --no-bin-links
+npm install --omit=dev --no-bin-links
 
 # 5. Setup Configuration Templates if missing
 echo ""
 echo "[*] Step 4: Checking configuration files..."
 if [ ! -f "./config.env" ] && [ -f "./config.env.example" ]; then
     cp ./config.env.example ./config.env
-    echo "[!] Created ./config.env from template. Add your CLOUDFLARE_TUNNEL_TOKEN inside ./config.env."
+    echo "[!] Created backend/config.env from template. Add your CLOUDFLARE_TUNNEL_TOKEN inside it."
 fi
 
-if [ ! -f "./backend/.env" ] && [ -f "./backend/.env.example" ]; then
-    cp ./backend/.env.example ./backend/.env
-    echo "[!] Created ./backend/.env from template. Configure MONGO_URI, Google OAuth, Admin credentials, and RESEND_API_KEY."
+if [ ! -f "./.env" ] && [ -f "./.env.example" ]; then
+    cp ./.env.example ./.env
+    echo "[!] Created backend/.env from template. Configure MONGO_URI, Google OAuth, Admin credentials, and RESEND_API_KEY."
 fi
 
 # 6. Ensure executable permissions
@@ -131,11 +130,11 @@ chmod +x install.sh start.sh update.sh 2>/dev/null || true
 
 echo ""
 echo "=========================================================="
-echo "          Installation Completed Successfully!           "
+echo "       Backend Installation Completed Successfully!       "
 echo "=========================================================="
 echo " Next steps:"
-echo "   1. Verify ./config.env (Cloudflare Tunnel token & domain)"
-echo "   2. Verify ./backend/.env (MongoDB, Google OAuth, Resend, Admin)"
-echo "   3. Start server & tunnel with:"
-echo "        ./start.sh"
+echo "   1. Verify backend/config.env (Cloudflare Tunnel token)"
+echo "   2. Verify backend/.env (MongoDB, Google OAuth, Resend, Admin)"
+echo "   3. Start backend & tunnel with:"
+echo "        bash start.sh"
 echo "=========================================================="

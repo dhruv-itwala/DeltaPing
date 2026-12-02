@@ -1,6 +1,6 @@
 #!/bin/bash
 # ==============================================================================
-# DeltaPing - Android Termux Start Script
+# DeltaPing Backend - Android Termux Start Script
 # Starts Express backend (http://127.0.0.1:5000) & connects Cloudflare Tunnel
 # ==============================================================================
 
@@ -28,22 +28,22 @@ fi
 
 # Verify Node.js
 if ! command -v node >/dev/null 2>&1; then
-    echo "[!] Error: Node.js is not installed. Run ./install.sh first."
+    echo "[!] Error: Node.js is not installed. Run 'bash install.sh' first."
     exit 1
 fi
 
-# Verify backend dependencies (--no-bin-links avoids symlink EACCES on Android shared storage)
-if [ ! -d "./backend/node_modules/express" ]; then
+# Verify backend dependencies (--no-bin-links prevents symlink EACCES on Android shared storage)
+if [ ! -d "./node_modules/express" ]; then
     echo "[*] Backend dependencies missing or incomplete. Installing..."
-    npm --prefix ./backend install --omit=dev --no-bin-links
+    npm install --omit=dev --no-bin-links
 fi
 
 # Verify backend .env exists
-if [ ! -f "./backend/.env" ]; then
-    echo "[!] Warning: ./backend/.env not found!"
-    if [ -f "./backend/.env.example" ]; then
-        cp ./backend/.env.example ./backend/.env
-        echo "    Created ./backend/.env from template. Please fill your credentials."
+if [ ! -f "./.env" ]; then
+    echo "[!] Warning: backend/.env not found!"
+    if [ -f "./.env.example" ]; then
+        cp ./.env.example ./.env
+        echo "    Created backend/.env from template. Please fill your credentials."
     fi
 fi
 
@@ -56,7 +56,7 @@ elif [ -f "./cloudflared" ]; then
     CF_BIN="./cloudflared"
 else
     echo "[!] Error: cloudflared binary not found!"
-    echo "    Please run ./install.sh first to install cloudflared."
+    echo "    Please run 'bash install.sh' first to install cloudflared."
     exit 1
 fi
 
@@ -71,14 +71,14 @@ if [ -f "$PID_FILE" ]; then
     rm -f "$PID_FILE"
 fi
 
-# Check if cloudflared is ALREADY running (e.g., serving other Termux apps like MiniModel)
+# Check if cloudflared is ALREADY running (e.g., serving MiniModel or other apps)
 CF_STARTED_BY_SCRIPT=false
 if pgrep -f "cloudflared tunnel" >/dev/null 2>&1; then
     echo "[+] cloudflared is already running on this device! Reusing existing tunnel connection."
 else
     if [ -z "$CLOUDFLARE_TUNNEL_TOKEN" ] || [ "$CLOUDFLARE_TUNNEL_TOKEN" = "your_cloudflare_tunnel_token_here" ]; then
-        echo "[!] Error: CLOUDFLARE_TUNNEL_TOKEN is not configured in ./config.env."
-        echo "    Set CLOUDFLARE_TUNNEL_TOKEN inside ./config.env and run ./start.sh again."
+        echo "[!] Error: CLOUDFLARE_TUNNEL_TOKEN is not configured in backend/config.env."
+        echo "    Set CLOUDFLARE_TUNNEL_TOKEN inside backend/config.env and run 'bash start.sh' again."
         exit 1
     fi
     echo "[*] cloudflared is not running. This script will launch it."
@@ -88,7 +88,7 @@ fi
 # Graceful exit handler
 cleanup() {
     echo ""
-    echo "[*] Shutting down DeltaPing services..."
+    echo "[*] Shutting down DeltaPing backend..."
     if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
         kill "$SERVER_PID" 2>/dev/null || true
     fi
@@ -107,10 +107,7 @@ trap cleanup INT TERM EXIT
 
 # Start DeltaPing Express backend in the background
 echo "[*] Starting DeltaPing backend on http://${HOST}:${PORT}..."
-(
-    cd ./backend
-    PORT="$PORT" node server.js
-) > "$LOG_FILE" 2>&1 &
+PORT="$PORT" node server.js > "$LOG_FILE" 2>&1 &
 SERVER_PID=$!
 echo "$SERVER_PID" > "$PID_FILE"
 
@@ -151,7 +148,7 @@ echo "  Public URL:        https://${PUBLIC_DOMAIN}"
 echo "  Health Check:      https://${PUBLIC_DOMAIN}/api/health"
 echo "  Google Callback:   https://${PUBLIC_DOMAIN}/auth/google/callback"
 echo "============================================================"
-echo "  Logs:              tail -f ${LOG_FILE}"
+echo "  Logs:              tail -f backend/${LOG_FILE#./}"
 echo "  To Stop:           Press [Ctrl + C]"
 echo "============================================================"
 echo ""
