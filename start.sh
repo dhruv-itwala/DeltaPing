@@ -32,10 +32,10 @@ if ! command -v node >/dev/null 2>&1; then
     exit 1
 fi
 
-# Verify backend dependencies
-if [ ! -d "./backend/node_modules" ]; then
-    echo "[*] backend/node_modules missing. Installing dependencies..."
-    npm --prefix ./backend install --omit=dev
+# Verify backend dependencies (--no-bin-links avoids symlink EACCES on Android shared storage)
+if [ ! -d "./backend/node_modules/express" ]; then
+    echo "[*] Backend dependencies missing or incomplete. Installing..."
+    npm --prefix ./backend install --omit=dev --no-bin-links
 fi
 
 # Verify backend .env exists

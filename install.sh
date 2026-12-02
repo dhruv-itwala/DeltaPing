@@ -108,10 +108,10 @@ else
     fi
 fi
 
-# 4. Install Backend Dependencies
+# 4. Install Backend Dependencies (--no-bin-links prevents symlink EACCES on /storage/emulated/0)
 echo ""
 echo "[*] Step 3: Installing DeltaPing backend dependencies..."
-npm --prefix ./backend install --omit=dev
+npm --prefix ./backend install --omit=dev --no-bin-links
 
 # 5. Setup Configuration Templates if missing
 echo ""

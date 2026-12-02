@@ -52,10 +52,10 @@ git clean -fd \
     -e "admin/node_modules/" \
     -e "cloudflared"
 
-# 6. Refresh backend npm packages
+# 6. Refresh backend npm packages (--no-bin-links avoids symlink EACCES on Android shared storage)
 if [ -d "./backend" ] && command -v npm >/dev/null 2>&1; then
     echo "[*] Updating backend npm dependencies..."
-    npm --prefix ./backend install --omit=dev
+    npm --prefix ./backend install --omit=dev --no-bin-links
 fi
 
 # 7. Ensure shell scripts retain executable permissions
