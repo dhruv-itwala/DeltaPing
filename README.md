@@ -104,7 +104,24 @@ npm run dev
 1. Import the repository into Vercel.
 2. For the main app: set **Root Directory** to `frontend/`.
 3. For the admin panel: create a separate project and set **Root Directory** to `admin/`.
-4. Add environment variable `VITE_BACKEND_URL`: `https://your-backend.onrender.com`.
+4. Add environment variable `VITE_BACKEND_URL`: `https://your-backend.onrender.com` (or `https://deltaping.smcreatives.in` if hosting backend on Termux).
+
+### 3. Android Termux + Cloudflare Tunnel Self-Hosting (`deltaping.smcreatives.in`)
+
+1. Clone this repo inside Termux and run the installer:
+   ```bash
+   chmod +x install.sh start.sh update.sh
+   ./install.sh
+   ```
+2. Configure `./config.env` (`PUBLIC_DOMAIN`, `CLOUDFLARE_TUNNEL_TOKEN`, `PORT=5000`) and `./backend/.env`.
+3. Start the backend + Cloudflare Tunnel (automatically reuses an existing `cloudflared` process if already running on the device):
+   ```bash
+   ./start.sh
+   ```
+4. To pull the latest GitHub updates cleanly without touching your `.env` configs:
+   ```bash
+   ./update.sh
+   ```
 
 ---
 

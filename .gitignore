@@ -25,6 +25,19 @@ dist-ssr
 
 # Environment Variables
 .env
+*.env
+!.env.example
+!*.env.example
+*.pid
+cloudflared
+*.env
+!*.env.example
+!.env.example
+*.pid
+cloudflared
+*.env
+!*.env.example
+*.pid
 .agent/
 .agents/
 .gemini/
