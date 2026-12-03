@@ -200,7 +200,7 @@ export default function LandingPage({ onOpenLogin, backendHealth }) {
           <ShieldCheck size={15} style={{ color: 'var(--color-status-up)' }} />
           <span>DeltaPing - Open-Source MERN Uptime &amp; Keep-Alive Platform</span>
         </div>
-        <span>Built by Dhruv Itwala</span>
+        <span>Built by Dhruv Itwala ❤️</span>
       </footer>
     </div>
   );
