@@ -7,6 +7,8 @@ import {
   getAllMonitors,
   toggleAdminMonitor,
   deleteAdminMonitor,
+  getBroadcast,
+  setBroadcast,
 } from '../controllers/adminController.js';
 import { protect } from '../middleware/authMiddleware.js';
 import { requireAdmin } from '../middleware/adminMiddleware.js';
@@ -24,5 +26,7 @@ router.patch('/users/:id/status', toggleUserStatus);
 router.get('/monitors', getAllMonitors);
 router.patch('/monitors/:id/toggle', toggleAdminMonitor);
 router.delete('/monitors/:id', deleteAdminMonitor);
+router.get('/broadcast', getBroadcast);
+router.post('/broadcast', setBroadcast);
 
 export default router;

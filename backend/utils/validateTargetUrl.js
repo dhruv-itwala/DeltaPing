@@ -69,3 +69,44 @@ export function validateTargetUrl(rawUrl) {
   return { valid: true, url: parsed.toString() };
 }
 
+/**
+ * Validate a raw hostname or domain (for TCP / DNS probes).
+ */
+export function validateTargetHost(rawHost) {
+  if (!rawHost || typeof rawHost !== 'string') {
+    return { valid: false, error: 'Target hostname or IP is required' };
+  }
+
+  let host = rawHost.trim();
+  if (/^https?:\/\//i.test(host)) {
+    try {
+      host = new URL(host).hostname;
+    } catch {
+      return { valid: false, error: 'Invalid target hostname' };
+    }
+  } else {
+    host = host.split('/')[0].split(':')[0].trim();
+  }
+
+  if (!host || /\s/.test(host)) {
+    return { valid: false, error: 'Please enter a valid hostname or IP address' };
+  }
+
+  const lower = host.toLowerCase();
+  if (lower === '169.254.169.254' || lower === 'metadata.google.internal') {
+    return { valid: false, error: 'Target host is restricted' };
+  }
+
+  if (process.env.NODE_ENV === 'production') {
+    if (PRIVATE_HOSTNAMES.has(lower)) {
+      return { valid: false, error: 'Private or localhost targets cannot be monitored in production' };
+    }
+    const ipType = net.isIP(lower);
+    if ((ipType === 4 && isPrivateIPv4(lower)) || (ipType === 6 && isPrivateIPv6(lower))) {
+      return { valid: false, error: 'Private IP ranges cannot be monitored in production' };
+    }
+  }
+
+  return { valid: true, host: lower };
+}
+

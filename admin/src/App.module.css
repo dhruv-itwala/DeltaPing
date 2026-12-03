@@ -294,6 +294,118 @@
   color: var(--color-text-primary);
 }
 
+.broadcastHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.broadcastBadge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  background-color: var(--color-bg-subtle);
+  border: 1px solid var(--color-border-default);
+  color: var(--color-text-muted);
+}
+
+.broadcastBadgeOn {
+  background-color: var(--color-status-up-bg);
+  border-color: var(--color-status-up-border);
+  color: var(--color-status-up);
+}
+
+.broadcastForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.broadcastControls {
+  display: grid;
+  grid-template-columns: 1fr 190px;
+  gap: var(--space-3);
+}
+
+.broadcastInput,
+.broadcastSelect {
+  padding: 10px 12px;
+  background-color: var(--color-bg-subtle);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-primary);
+  font-size: 0.875rem;
+}
+
+.broadcastInput:focus,
+.broadcastSelect:focus {
+  outline: none;
+  border-color: var(--color-admin-accent);
+}
+
+.broadcastFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.broadcastCheck {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 0.8125rem;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.broadcastCheck input {
+  accent-color: var(--color-admin-accent);
+  width: 16px;
+  height: 16px;
+}
+
+.broadcastBtns {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.btnClearBroadcast {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-default);
+  background-color: var(--color-bg-subtle);
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.btnClearBroadcast:hover {
+  color: var(--color-status-down);
+  border-color: var(--color-status-down-border);
+}
+
+.btnSaveBroadcast {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-admin-accent);
+  color: #ffffff;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
 .mobileOverlay {
   display: none;
 }

@@ -11,6 +11,8 @@ import {
   LogOut,
   Radio,
   Zap,
+  Info,
+  ShieldAlert,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import styles from './AppShell.module.css';
@@ -30,6 +32,8 @@ export default function AppShell({
   downCount = 0,
   monitorCount = 0,
   backendHealth,
+  sseConnected = false,
+  broadcast = null,
   pageTitle,
   children,
 }) {
@@ -170,7 +174,13 @@ export default function AppShell({
           <div className={styles.topbarRight}>
             <div className={styles.liveIndicator}>
               <Activity size={14} />
-              <span>{backendHealth ? 'Probe Engine Online' : 'Connecting...'}</span>
+              <span>
+                {sseConnected
+                  ? 'Live Stream Active'
+                  : backendHealth
+                  ? 'Probe Engine Online'
+                  : 'Connecting...'}
+              </span>
             </div>
 
             <button type="button" className={styles.btnCreate} onClick={onNewMonitor}>
@@ -179,6 +189,28 @@ export default function AppShell({
             </button>
           </div>
         </header>
+
+        {broadcast?.active && broadcast?.text && (
+          <div
+            className={`${styles.broadcastBanner} ${
+              broadcast.level === 'critical'
+                ? styles.broadcastCritical
+                : broadcast.level === 'warning'
+                ? styles.broadcastWarning
+                : styles.broadcastInfo
+            }`}
+            role="status"
+          >
+            {broadcast.level === 'critical' ? (
+              <ShieldAlert size={16} />
+            ) : broadcast.level === 'warning' ? (
+              <AlertTriangle size={16} />
+            ) : (
+              <Info size={16} />
+            )}
+            <span>{broadcast.text}</span>
+          </div>
+        )}
 
         <main className={styles.contentCanvas}>{children}</main>
       </div>

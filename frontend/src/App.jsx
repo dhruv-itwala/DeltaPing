@@ -37,13 +37,61 @@ function MainApp() {
   const [backendHealth, setBackendHealth] = useState(null);
   const [fleetStats, setFleetStats] = useState({ total: 0, down: 0 });
   const [refreshKey, setRefreshKey] = useState(0);
+  const [broadcast, setBroadcast] = useState(null);
+  const [sseConnected, setSseConnected] = useState(false);
+  const [lastMonitorEvent, setLastMonitorEvent] = useState(null);
 
   useEffect(() => {
     axios
       .get('/api/health')
       .then((res) => setBackendHealth(res.data))
       .catch(() => setBackendHealth(null));
+
+    axios
+      .get('/api/monitors/broadcast')
+      .then((res) => setBroadcast(res.data?.broadcast || null))
+      .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setSseConnected(false);
+      return undefined;
+    }
+
+    const token = localStorage.getItem('authToken');
+    if (!token || typeof EventSource === 'undefined') return undefined;
+
+    const base = (axios.defaults.baseURL || '').replace(/\/+$/, '');
+    const streamUrl = `${base}/api/monitors/stream?token=${encodeURIComponent(token)}`;
+    const source = new EventSource(streamUrl);
+
+    source.onopen = () => setSseConnected(true);
+    source.onerror = () => setSseConnected(false);
+
+    source.addEventListener('monitor:update', (evt) => {
+      try {
+        const payload = JSON.parse(evt.data);
+        setLastMonitorEvent({ ...payload, _ts: Date.now() });
+      } catch {
+        // Ignore malformed frame
+      }
+    });
+
+    source.addEventListener('broadcast:update', (evt) => {
+      try {
+        const payload = JSON.parse(evt.data);
+        setBroadcast(payload);
+      } catch {
+        // Ignore malformed frame
+      }
+    });
+
+    return () => {
+      source.close();
+      setSseConnected(false);
+    };
+  }, [user]);
 
   useEffect(() => {
     if (!showLoginModal) return;
@@ -110,6 +158,8 @@ function MainApp() {
         downCount={fleetStats.down}
         monitorCount={fleetStats.total}
         backendHealth={backendHealth}
+        sseConnected={sseConnected}
+        broadcast={broadcast}
         pageTitle={currentTitle}
       >
         {activeView === 'monitors' && selectedMonitorId && (
@@ -122,6 +172,7 @@ function MainApp() {
           >
             <MonitorDetailPage
               monitorId={selectedMonitorId}
+              lastMonitorEvent={lastMonitorEvent}
               onBack={() => {
                 setSelectedMonitorId(null);
                 setRefreshKey((k) => k + 1);
@@ -133,6 +184,7 @@ function MainApp() {
         {activeView === 'monitors' && !selectedMonitorId && (
           <DashboardPage
             refreshKey={refreshKey}
+            lastMonitorEvent={lastMonitorEvent}
             onSelectMonitor={(id) => setSelectedMonitorId(id)}
             onOpenNewModal={() => setShowNewMonitorModal(true)}
             onStatsChange={(s) => setFleetStats(s)}

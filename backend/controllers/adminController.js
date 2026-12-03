@@ -2,7 +2,10 @@ import User from '../models/User.js';
 import Monitor from '../models/Monitor.js';
 import Heartbeat from '../models/Heartbeat.js';
 import Incident from '../models/Incident.js';
+import DailyUptime from '../models/DailyUptime.js';
+import SystemSetting from '../models/SystemSetting.js';
 import { schedulerService } from '../services/schedulerService.js';
+import { eventBus } from '../services/eventBus.js';
 
 /**
  * Get Platform KPI Metrics
@@ -232,10 +235,62 @@ export const deleteAdminMonitor = async (req, res) => {
     }
 
     schedulerService.unregister(monitor._id);
-    await Heartbeat.deleteMany({ monitorId: monitor._id });
-    await Incident.deleteMany({ monitorId: monitor._id });
+    await Promise.all([
+      Heartbeat.deleteMany({ monitorId: monitor._id }),
+      Incident.deleteMany({ monitorId: monitor._id }),
+      DailyUptime.deleteMany({ monitorId: monitor._id }),
+    ]);
 
     res.json({ message: 'Monitor deleted by admin' });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+/**
+ * Get current Global System Broadcast
+ * GET /api/admin/broadcast (and public /api/monitors/broadcast)
+ */
+export const getBroadcast = async (req, res) => {
+  try {
+    const setting = await SystemSetting.findOne({ key: 'global_broadcast' }).lean();
+    const broadcast = setting?.value || { text: '', level: 'info', active: false };
+    res.json({ broadcast });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+/**
+ * Set or clear Global System Broadcast & emit via SSE
+ * POST /api/admin/broadcast
+ */
+export const setBroadcast = async (req, res) => {
+  try {
+    const { text = '', level = 'info', active = false } = req.body || {};
+    const normalizedLevel = ['info', 'warning', 'critical'].includes(level) ? level : 'info';
+    const trimmedText = String(text).trim();
+    const isActive = Boolean(active) && trimmedText.length > 0;
+
+    const payload = {
+      text: trimmedText,
+      level: normalizedLevel,
+      active: isActive,
+      updatedAt: new Date().toISOString(),
+    };
+
+    await SystemSetting.findOneAndUpdate(
+      { key: 'global_broadcast' },
+      { $set: { value: payload, updatedBy: req.user._id } },
+      { upsert: true, new: true }
+    );
+
+    eventBus.emit('broadcast:update', payload);
+
+    res.json({
+      message: isActive ? 'Global broadcast published' : 'Global broadcast cleared',
+      broadcast: payload,
+    });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

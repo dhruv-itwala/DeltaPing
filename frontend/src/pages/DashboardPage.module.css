@@ -217,6 +217,19 @@
   border: 1px solid var(--color-status-keepalive-border);
 }
 
+.protocolTag {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: var(--radius-xs);
+  background-color: var(--color-primary-subtle);
+  color: var(--color-primary);
+  border: 1px solid var(--color-primary-border);
+}
+
 .monitorUrl {
   font-family: var(--font-mono);
   font-size: 0.75rem;

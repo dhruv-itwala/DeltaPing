@@ -21,6 +21,9 @@ import {
   HeartPulse,
   ShieldCheck,
   Activity,
+  Wrench,
+  Download,
+  Calendar,
 } from 'lucide-react';
 import StatusBadge from '../components/StatusBadge.jsx';
 import UptimeStrip from '../components/UptimeStrip.jsx';
@@ -29,11 +32,12 @@ import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import styles from './MonitorDetailPage.module.css';
 
-export default function MonitorDetailPage({ monitorId, onBack }) {
+export default function MonitorDetailPage({ monitorId, onBack, lastMonitorEvent }) {
   const toast = useToast();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [pinging, setPinging] = useState(false);
+  const [maintSaving, setMaintSaving] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -54,9 +58,51 @@ export default function MonitorDetailPage({ monitorId, onBack }) {
 
   useEffect(() => {
     fetchDetail();
-    const interval = setInterval(fetchDetail, 8000);
+    const interval = setInterval(fetchDetail, 20000);
     return () => clearInterval(interval);
   }, [fetchDetail]);
+
+  useEffect(() => {
+    if (!lastMonitorEvent || lastMonitorEvent.monitorId !== monitorId) return;
+    setData((prev) => {
+      if (!prev?.monitor) return prev;
+      const isNewCheck =
+        lastMonitorEvent.lastCheckedAt &&
+        lastMonitorEvent.lastCheckedAt !== prev.monitor.lastCheckedAt;
+      const nextHeartbeats = isNewCheck
+        ? [
+            ...(prev.heartbeats || []),
+            {
+              _id: `sse-${lastMonitorEvent._ts}`,
+              status: lastMonitorEvent.status,
+              latencyMs: lastMonitorEvent.latencyMs,
+              statusCode: lastMonitorEvent.statusCode,
+              isColdBoot: lastMonitorEvent.isColdBoot,
+              createdAt: lastMonitorEvent.lastCheckedAt,
+            },
+          ].slice(-50)
+        : prev.heartbeats;
+
+      return {
+        ...prev,
+        monitor: {
+          ...prev.monitor,
+          status: lastMonitorEvent.status ?? prev.monitor.status,
+          lastLatencyMs: lastMonitorEvent.latencyMs ?? prev.monitor.lastLatencyMs,
+          lastStatusCode: lastMonitorEvent.statusCode ?? prev.monitor.lastStatusCode,
+          lastColdBootDetected:
+            lastMonitorEvent.isColdBoot ?? prev.monitor.lastColdBootDetected,
+          uptime24h: lastMonitorEvent.uptime24h ?? prev.monitor.uptime24h,
+          maintenanceUntil:
+            lastMonitorEvent.maintenanceUntil !== undefined
+              ? lastMonitorEvent.maintenanceUntil
+              : prev.monitor.maintenanceUntil,
+          lastCheckedAt: lastMonitorEvent.lastCheckedAt ?? prev.monitor.lastCheckedAt,
+        },
+        heartbeats: nextHeartbeats,
+      };
+    });
+  }, [lastMonitorEvent, monitorId]);
 
   const handleTestPing = async () => {
     setPinging(true);
@@ -101,6 +147,52 @@ export default function MonitorDetailPage({ monitorId, onBack }) {
     }
   };
 
+  const handleMaintenance = async (minutes) => {
+    setMaintSaving(true);
+    try {
+      const token = localStorage.getItem('authToken');
+      const res = await axios.post(
+        `/api/monitors/${monitorId}/maintenance`,
+        { minutes },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      toast.info(
+        minutes > 0 ? 'Maintenance window started' : 'Maintenance mode ended',
+        res.data.message
+      );
+      fetchDetail();
+    } catch (err) {
+      toast.error('Maintenance update failed', err.response?.data?.message || err.message);
+    } finally {
+      setMaintSaving(false);
+    }
+  };
+
+  const handleExportCsv = () => {
+    if (!data?.monitor) return;
+    const rows = [
+      ['timestamp_iso', 'status', 'status_code', 'latency_ms', 'cold_boot', 'error_message'].join(','),
+      ...(data.heartbeats || []).map((hb) =>
+        [
+          new Date(hb.createdAt).toISOString(),
+          hb.status || '',
+          hb.statusCode ?? '',
+          hb.latencyMs ?? '',
+          hb.isColdBoot ? 'true' : 'false',
+          `"${String(hb.errorMessage || '').replace(/"/g, '""')}"`,
+        ].join(',')
+      ),
+    ];
+    const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    const safeName = (data.monitor.name || 'monitor').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    link.href = URL.createObjectURL(blob);
+    link.download = `${safeName}-heartbeats.csv`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+    toast.success('CSV exported', `Downloaded ${(data.heartbeats || []).length} heartbeat rows.`);
+  };
+
   const handleDelete = async () => {
     setDeleting(true);
     try {
@@ -126,7 +218,9 @@ export default function MonitorDetailPage({ monitorId, onBack }) {
     );
   }
 
-  const { monitor, heartbeats = [], incidents = [] } = data;
+  const { monitor, heartbeats = [], incidents = [], dailyUptime = [] } = data;
+  const inMaintenance = monitor.maintenanceUntil && new Date(monitor.maintenanceUntil) > new Date();
+  const isNonHttp = ['tcp', 'dns'].includes(monitor.type);
 
   const chartData = heartbeats.map((h) => ({
     time: new Date(h.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -159,17 +253,31 @@ export default function MonitorDetailPage({ monitorId, onBack }) {
         <div className={styles.headerInfo}>
           <div className={styles.titleRow}>
             <h1>{monitor.name}</h1>
-            <StatusBadge status={monitor.status} isColdBoot={monitor.lastColdBootDetected} />
+            <StatusBadge
+              status={monitor.status}
+              isColdBoot={monitor.lastColdBootDetected}
+              maintenanceUntil={monitor.maintenanceUntil}
+            />
           </div>
-          <a
-            href={monitor.url}
-            target="_blank"
-            rel="noreferrer"
-            className={styles.urlLink}
-          >
-            <span>{monitor.url}</span>
-            <ExternalLink size={13} />
-          </a>
+          {isNonHttp ? (
+            <div className={styles.urlLink}>
+              <span>
+                {monitor.type === 'tcp'
+                  ? `tcp://${monitor.url}:${monitor.port}`
+                  : `dns://${monitor.url} (${monitor.dnsRecordType || 'A'})`}
+              </span>
+            </div>
+          ) : (
+            <a
+              href={monitor.url}
+              target="_blank"
+              rel="noreferrer"
+              className={styles.urlLink}
+            >
+              <span>{monitor.url}</span>
+              <ExternalLink size={13} />
+            </a>
+          )}
         </div>
 
         <div className={styles.actionsRow}>
@@ -181,6 +289,15 @@ export default function MonitorDetailPage({ monitorId, onBack }) {
           >
             <Zap size={14} />
             <span>{pinging ? 'Pinging...' : 'Ping Now'}</span>
+          </button>
+          <button
+            type="button"
+            className={styles.btnAction}
+            onClick={handleExportCsv}
+            disabled={heartbeats.length === 0}
+          >
+            <Download size={14} />
+            <span>Export CSV</span>
           </button>
           <button type="button" className={styles.btnAction} onClick={() => setShowEditModal(true)}>
             <Edit3 size={14} />
@@ -201,12 +318,66 @@ export default function MonitorDetailPage({ monitorId, onBack }) {
         </div>
       </div>
 
+      {/* Deploy Maintenance Controls */}
+      <div className={styles.maintenanceBar}>
+        <div className={styles.maintenanceLabel}>
+          <Wrench size={15} />
+          <span>
+            {inMaintenance
+              ? `Maintenance active until ${new Date(monitor.maintenanceUntil).toLocaleTimeString()} (outage alerts suppressed)`
+              : 'Deploy Maintenance Window (suppresses outage emails & webhooks during restarts)'}
+          </span>
+        </div>
+        <div className={styles.maintenanceActions}>
+          {inMaintenance ? (
+            <button
+              type="button"
+              className={styles.maintBtnActive}
+              disabled={maintSaving}
+              onClick={() => handleMaintenance(0)}
+            >
+              End Maintenance
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                className={styles.maintBtn}
+                disabled={maintSaving}
+                onClick={() => handleMaintenance(15)}
+              >
+                15 min
+              </button>
+              <button
+                type="button"
+                className={styles.maintBtn}
+                disabled={maintSaving}
+                onClick={() => handleMaintenance(60)}
+              >
+                1 hour
+              </button>
+              <button
+                type="button"
+                className={styles.maintBtn}
+                disabled={maintSaving}
+                onClick={() => handleMaintenance(240)}
+              >
+                4 hours
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
       {/* Key Metrics */}
       <div className={styles.metricsGrid}>
         <div className={styles.metricCard}>
-          <div className={styles.metricLabel}>Recent Uptime</div>
+          <div className={styles.metricLabel}>Uptime (24h / 7d / 30d)</div>
           <div className={styles.metricValue} style={{ color: 'var(--color-status-up)' }}>
-            {uptimePct}%
+            {monitor.uptime24h ?? uptimePct}%
+          </div>
+          <div className={styles.metricSub}>
+            7d: {monitor.uptime7d ?? uptimePct}% · 30d: {monitor.uptime30d ?? uptimePct}%
           </div>
         </div>
         <div className={styles.metricCard}>
@@ -222,11 +393,19 @@ export default function MonitorDetailPage({ monitorId, onBack }) {
         <div className={styles.metricCard}>
           <div className={styles.metricLabel}>Check Frequency</div>
           <div className={styles.metricValue}>
-            {Math.round(monitor.interval / 60)}m ({monitor.method})
+            {Math.round(monitor.interval / 60)}m (
+            {monitor.type === 'tcp'
+              ? `TCP:${monitor.port}`
+              : monitor.type === 'dns'
+              ? `DNS:${monitor.dnsRecordType || 'A'}`
+              : monitor.method}
+            )
           </div>
         </div>
         <div className={styles.metricCard}>
-          <div className={styles.metricLabel}>SSL Certificate</div>
+          <div className={styles.metricLabel}>
+            {isNonHttp ? 'Probe Protocol' : 'SSL Certificate'}
+          </div>
           <div
             className={styles.metricValue}
             style={{
@@ -239,12 +418,26 @@ export default function MonitorDetailPage({ monitorId, onBack }) {
           >
             <ShieldCheck size={16} />
             <span>
-              {monitor.sslInfo?.daysRemaining != null
+              {isNonHttp
+                ? `${monitor.type.toUpperCase()} Probe`
+                : monitor.sslInfo?.daysRemaining != null
                 ? `${monitor.sslInfo.daysRemaining}d remaining`
                 : 'HTTP / N/A'}
             </span>
           </div>
         </div>
+      </div>
+
+      {/* 90-Day Daily Uptime Bar */}
+      <div className={styles.stripPanel}>
+        <div className={styles.panelHeader}>
+          <div className={styles.panelTitle}>
+            <Calendar size={16} />
+            <span>90-Day Daily Uptime Rollup</span>
+          </div>
+          <span className={styles.panelSub}>Hover any day for UTC uptime & average latency</span>
+        </div>
+        <UptimeStrip dailyRollups={dailyUptime} slots={90} size="lg" />
       </div>
 
       {/* 50-Check Heartbeat Strip */}

@@ -26,6 +26,7 @@ export default function DashboardPage({
   onOpenNewModal,
   onStatsChange,
   refreshKey,
+  lastMonitorEvent,
 }) {
   const toast = useToast();
   const [monitors, setMonitors] = useState([]);
@@ -59,9 +60,49 @@ export default function DashboardPage({
 
   useEffect(() => {
     fetchMonitors();
-    const timer = setInterval(fetchMonitors, 10000);
+    const timer = setInterval(fetchMonitors, 20000);
     return () => clearInterval(timer);
   }, [fetchMonitors, refreshKey]);
+
+  useEffect(() => {
+    if (!lastMonitorEvent?.monitorId) return;
+    setMonitors((prev) =>
+      prev.map((m) => {
+        if (m._id !== lastMonitorEvent.monitorId) return m;
+        const isNewCheck =
+          lastMonitorEvent.lastCheckedAt &&
+          lastMonitorEvent.lastCheckedAt !== m.lastCheckedAt;
+        const nextHeartbeats = isNewCheck
+          ? [
+              ...(m.recentHeartbeats || []),
+              {
+                _id: `sse-${lastMonitorEvent._ts}`,
+                status: lastMonitorEvent.status,
+                latencyMs: lastMonitorEvent.latencyMs,
+                statusCode: lastMonitorEvent.statusCode,
+                isColdBoot: lastMonitorEvent.isColdBoot,
+                createdAt: lastMonitorEvent.lastCheckedAt,
+              },
+            ].slice(-24)
+          : m.recentHeartbeats;
+
+        return {
+          ...m,
+          status: lastMonitorEvent.status ?? m.status,
+          lastLatencyMs: lastMonitorEvent.latencyMs ?? m.lastLatencyMs,
+          lastStatusCode: lastMonitorEvent.statusCode ?? m.lastStatusCode,
+          lastColdBootDetected: lastMonitorEvent.isColdBoot ?? m.lastColdBootDetected,
+          uptime24h: lastMonitorEvent.uptime24h ?? m.uptime24h,
+          maintenanceUntil:
+            lastMonitorEvent.maintenanceUntil !== undefined
+              ? lastMonitorEvent.maintenanceUntil
+              : m.maintenanceUntil,
+          lastCheckedAt: lastMonitorEvent.lastCheckedAt ?? m.lastCheckedAt,
+          recentHeartbeats: nextHeartbeats,
+        };
+      })
+    );
+  }, [lastMonitorEvent]);
 
   const handleToggle = async (e, monitor) => {
     e.stopPropagation();
@@ -289,25 +330,37 @@ export default function DashboardPage({
                     <div className={styles.monitorTitleCell}>
                       <div className={styles.nameLine}>
                         <span className={styles.monitorName}>{m.name}</span>
-                        {m.isKeepAlive && (
+                        {m.type === 'tcp' && (
+                          <span className={styles.protocolTag}>TCP:{m.port}</span>
+                        )}
+                        {m.type === 'dns' && (
+                          <span className={styles.protocolTag}>DNS:{m.dnsRecordType || 'A'}</span>
+                        )}
+                        {m.isKeepAlive && !['tcp', 'dns'].includes(m.type) && (
                           <span className={styles.keepAliveTag}>
                             <Zap size={10} />
                             <span>Keep-Alive</span>
                           </span>
                         )}
                       </div>
-                      <span className={styles.monitorUrl}>{m.url}</span>
+                      <span className={styles.monitorUrl}>
+                        {m.type === 'tcp' ? `${m.url}:${m.port}` : m.url}
+                      </span>
                     </div>
                   </td>
 
                   <td>
-                    <StatusBadge status={m.status} isColdBoot={m.lastColdBootDetected} />
+                    <StatusBadge
+                      status={m.status}
+                      isColdBoot={m.lastColdBootDetected}
+                      maintenanceUntil={m.maintenanceUntil}
+                    />
                   </td>
 
                   <td className={styles.stripCell}>
                     <UptimeStrip heartbeats={m.recentHeartbeats || []} slots={24} />
                     <div className={styles.stripMeta}>
-                      <span>{m.computedUptime ?? 100}% uptime</span>
+                      <span>{m.uptime24h ?? m.computedUptime ?? 100}% (24h)</span>
                       <span>
                         {m.lastCheckedAt
                           ? new Date(m.lastCheckedAt).toLocaleTimeString([], {
@@ -324,7 +377,11 @@ export default function DashboardPage({
                       Every {Math.round(m.interval / 60)}m
                     </div>
                     <div className={styles.subMeta}>
-                      {m.method || 'HEAD'}
+                      {m.type === 'tcp'
+                        ? `TCP:${m.port}`
+                        : m.type === 'dns'
+                        ? `DNS ${m.dnsRecordType || 'A'}`
+                        : m.method || 'HEAD'}
                       {m.activeHours?.enabled ? ' · Daytime only' : ' · 24/7'}
                     </div>
                   </td>
@@ -334,7 +391,17 @@ export default function DashboardPage({
                       {m.lastLatencyMs ? `${m.lastLatencyMs} ms` : '-'}
                     </div>
                     <div className={styles.subMeta}>
-                      {m.lastStatusCode ? `HTTP ${m.lastStatusCode}` : 'Awaiting probe'}
+                      {m.type === 'tcp'
+                        ? m.status === 'UP'
+                          ? `Port ${m.port} open`
+                          : 'Port closed'
+                        : m.type === 'dns'
+                        ? m.status === 'UP'
+                          ? `${m.dnsRecordType || 'A'} resolved`
+                          : 'DNS failed'
+                        : m.lastStatusCode
+                        ? `HTTP ${m.lastStatusCode}`
+                        : 'Awaiting probe'}
                     </div>
                   </td>
 

@@ -125,8 +125,14 @@ if [ ! -f "./.env" ] && [ -f "./.env.example" ]; then
     echo "[!] Created backend/.env from template. Configure MONGO_URI, Google OAuth, Admin credentials, and RESEND_API_KEY."
 fi
 
-# 6. Ensure executable permissions
-chmod +x install.sh start.sh update.sh 2>/dev/null || true
+# 6. Ensure executable permissions & optional Termux:Boot setup
+chmod +x install.sh start.sh update.sh boot-termux.sh 2>/dev/null || true
+
+if $IS_TERMUX && [ -d "$HOME/.termux/boot" ]; then
+    cp ./boot-termux.sh "$HOME/.termux/boot/start-deltaping.sh"
+    chmod +x "$HOME/.termux/boot/start-deltaping.sh" 2>/dev/null || true
+    echo "[+] Termux:Boot detected — installed auto-start script at ~/.termux/boot/start-deltaping.sh"
+fi
 
 echo ""
 echo "=========================================================="
@@ -134,7 +140,9 @@ echo "       Backend Installation Completed Successfully!       "
 echo "=========================================================="
 echo " Next steps:"
 echo "   1. Verify backend/config.env (Cloudflare Tunnel token)"
-echo "   2. Verify backend/.env (MongoDB, Google OAuth, Resend, Admin)"
-echo "   3. Start backend & tunnel with:"
+echo "   2. Verify backend/.env (MongoDB, Google OAuth, Admin)"
+echo "   3. Start backend & tunnel (with auto-restart) via:"
 echo "        bash start.sh"
+echo "   4. (Optional) For auto-start on phone reboot, install Termux:Boot"
+echo "      and copy backend/boot-termux.sh -> ~/.termux/boot/start-deltaping.sh"
 echo "=========================================================="

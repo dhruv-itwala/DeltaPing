@@ -1,8 +1,22 @@
 import React from 'react';
-import { CheckCircle2, XCircle, PauseCircle, Clock, Zap } from 'lucide-react';
+import { CheckCircle2, XCircle, PauseCircle, Clock, Zap, Wrench } from 'lucide-react';
 import styles from './StatusBadge.module.css';
 
-export default function StatusBadge({ status, isColdBoot }) {
+export default function StatusBadge({ status, isColdBoot, maintenanceUntil }) {
+  const inMaintenance = maintenanceUntil && new Date(maintenanceUntil) > new Date();
+
+  if (inMaintenance) {
+    return (
+      <span
+        className={`${styles.badge} ${styles.maintenance}`}
+        title={`Maintenance window active until ${new Date(maintenanceUntil).toLocaleTimeString()}`}
+      >
+        <Wrench size={13} strokeWidth={2.2} />
+        <span>Maintenance</span>
+      </span>
+    );
+  }
+
   if (isColdBoot) {
     return (
       <span className={`${styles.badge} ${styles.coldboot}`} title="Woke up from cold sleep (>18s)">

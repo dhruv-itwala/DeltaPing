@@ -1,12 +1,13 @@
 #!/bin/bash
 # ==============================================================================
-# DeltaPing Backend - Android Termux Start Script
-# Starts Express backend (http://127.0.0.1:5000) & connects Cloudflare Tunnel
+# DeltaPing Backend - Android Termux Start & Auto-Recovery Script
+# Runs Express backend with crash auto-restart + Cloudflare Tunnel
 # ==============================================================================
 
 set -e
 
-cd "$(dirname "$0")"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+cd "$SCRIPT_DIR"
 
 # Load Termux tunnel configuration if available
 if [ -f "./config.env" ]; then
@@ -19,6 +20,7 @@ PUBLIC_DOMAIN="${PUBLIC_DOMAIN:-deltaping.smcreatives.in}"
 HOST="${HOST:-127.0.0.1}"
 PORT="${PORT:-5000}"
 PID_FILE="./deltaping-backend.pid"
+SUPERVISOR_PID_FILE="./deltaping-supervisor.pid"
 LOG_FILE="./deltaping-backend.log"
 
 # Enable Android wake lock in Termux to prevent CPU sleep
@@ -60,16 +62,18 @@ else
     exit 1
 fi
 
-# Clean up any previous DeltaPing backend instance via PID file
-if [ -f "$PID_FILE" ]; then
-    OLD_PID=$(cat "$PID_FILE" 2>/dev/null || true)
-    if [ -n "$OLD_PID" ] && kill -0 "$OLD_PID" 2>/dev/null; then
-        echo "[*] Stopping previous DeltaPing backend (PID $OLD_PID)..."
-        kill "$OLD_PID" 2>/dev/null || true
-        sleep 1
+# Stop any previous supervisor / node instance cleanly
+for pf in "$SUPERVISOR_PID_FILE" "$PID_FILE"; do
+    if [ -f "$pf" ]; then
+        OLD_PID=$(cat "$pf" 2>/dev/null || true)
+        if [ -n "$OLD_PID" ] && kill -0 "$OLD_PID" 2>/dev/null; then
+            echo "[*] Stopping previous DeltaPing process (PID $OLD_PID)..."
+            kill "$OLD_PID" 2>/dev/null || true
+            sleep 1
+        fi
+        rm -f "$pf"
     fi
-    rm -f "$PID_FILE"
-fi
+done
 
 # Check if cloudflared is ALREADY running (e.g., serving MiniModel or other apps)
 CF_STARTED_BY_SCRIPT=false
@@ -85,14 +89,26 @@ else
     CF_STARTED_BY_SCRIPT=true
 fi
 
-# Graceful exit handler
+STOPPING=false
+
 cleanup() {
+    STOPPING=true
     echo ""
-    echo "[*] Shutting down DeltaPing backend..."
-    if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
-        kill "$SERVER_PID" 2>/dev/null || true
+    echo "[*] Shutting down DeltaPing backend & supervisor..."
+    if [ -f "$SUPERVISOR_PID_FILE" ]; then
+        SUP_PID=$(cat "$SUPERVISOR_PID_FILE" 2>/dev/null || true)
+        if [ -n "$SUP_PID" ] && kill -0 "$SUP_PID" 2>/dev/null; then
+            kill "$SUP_PID" 2>/dev/null || true
+        fi
+        rm -f "$SUPERVISOR_PID_FILE"
     fi
-    rm -f "$PID_FILE"
+    if [ -f "$PID_FILE" ]; then
+        NODE_PID=$(cat "$PID_FILE" 2>/dev/null || true)
+        if [ -n "$NODE_PID" ] && kill -0 "$NODE_PID" 2>/dev/null; then
+            kill "$NODE_PID" 2>/dev/null || true
+        fi
+        rm -f "$PID_FILE"
+    fi
     if [ "$CF_STARTED_BY_SCRIPT" = true ] && [ -n "$CF_PID" ] && kill -0 "$CF_PID" 2>/dev/null; then
         kill "$CF_PID" 2>/dev/null || true
     fi
@@ -105,11 +121,40 @@ cleanup() {
 
 trap cleanup INT TERM EXIT
 
-# Start DeltaPing Express backend in the background
-echo "[*] Starting DeltaPing backend on http://${HOST}:${PORT}..."
-PORT="$PORT" node server.js > "$LOG_FILE" 2>&1 &
-SERVER_PID=$!
-echo "$SERVER_PID" > "$PID_FILE"
+# Auto-restart supervisor loop for Node.js backend
+run_backend_supervisor() {
+    local backoff=3
+    while true; do
+        echo "[$(date '+%Y-%m-%d %H:%M:%S')] [Supervisor] Launching DeltaPing backend..." >> "$LOG_FILE"
+        PORT="$PORT" node server.js >> "$LOG_FILE" 2>&1 &
+        local child_pid=$!
+        echo "$child_pid" > "$PID_FILE"
+
+        local started_at
+        started_at=$(date +%s)
+
+        set +e
+        wait "$child_pid"
+        local exit_code=$?
+        set -e
+
+        local ran_seconds=$(( $(date +%s) - started_at ))
+        echo "[$(date '+%Y-%m-%d %H:%M:%S')] [Supervisor] Backend exited (code=$exit_code, uptime=${ran_seconds}s). Restarting in ${backoff}s..." >> "$LOG_FILE"
+
+        # Reset backoff if server ran healthy for more than 60s
+        if [ "$ran_seconds" -ge 60 ]; then
+            backoff=3
+        else
+            backoff=$(( backoff < 30 ? backoff * 2 : 30 ))
+        fi
+        sleep "$backoff"
+    done
+}
+
+echo "[*] Starting DeltaPing backend with auto-restart supervisor on http://${HOST}:${PORT}..."
+run_backend_supervisor &
+SUPERVISOR_PID=$!
+echo "$SUPERVISOR_PID" > "$SUPERVISOR_PID_FILE"
 
 # Wait for backend health endpoint
 echo "[*] Waiting for backend healthcheck..."
@@ -122,8 +167,8 @@ while [ $ELAPSED -lt $MAX_WAIT ]; do
         SERVER_READY=true
         break
     fi
-    if ! kill -0 "$SERVER_PID" 2>/dev/null; then
-        echo "[!] Error: DeltaPing backend failed to start! Check log output below:"
+    if ! kill -0 "$SUPERVISOR_PID" 2>/dev/null; then
+        echo "[!] Error: Supervisor exited unexpectedly! Check log output below:"
         echo "----------------- deltaping-backend.log -----------------"
         tail -n 30 "$LOG_FILE"
         echo "---------------------------------------------------------"
@@ -141,7 +186,7 @@ fi
 
 echo ""
 echo "============================================================"
-echo "          DeltaPing Backend Service is Running!             "
+echo "     DeltaPing Backend Service is Running (Auto-Restart)    "
 echo "============================================================"
 echo "  Local Endpoint:    http://${HOST}:${PORT}"
 echo "  Public URL:        https://${PUBLIC_DOMAIN}"
@@ -153,14 +198,20 @@ echo "  To Stop:           Press [Ctrl + C]"
 echo "============================================================"
 echo ""
 
-# Manage Cloudflare Tunnel
+# Manage Cloudflare Tunnel (with auto-reconnect if launched by this script)
 if [ "$CF_STARTED_BY_SCRIPT" = true ]; then
-    echo "[*] Connecting Cloudflare Tunnel to ${PUBLIC_DOMAIN}..."
-    "$CF_BIN" tunnel run --token "$CLOUDFLARE_TUNNEL_TOKEN" &
-    CF_PID=$!
-    wait "$CF_PID"
+    while [ "$STOPPING" = false ]; do
+        echo "[*] Connecting Cloudflare Tunnel to ${PUBLIC_DOMAIN}..."
+        set +e
+        "$CF_BIN" tunnel run --token "$CLOUDFLARE_TUNNEL_TOKEN" &
+        CF_PID=$!
+        wait "$CF_PID"
+        set -e
+        echo "[!] cloudflared exited. Reconnecting in 5s..."
+        sleep 5
+    done
 else
     echo "[+] Reusing already running tunnel for ${PUBLIC_DOMAIN}."
-    echo "[*] DeltaPing backend is active. Keeping process open. Press [Ctrl + C] to stop."
-    wait "$SERVER_PID"
+    echo "[*] DeltaPing backend is active with crash auto-recovery. Press [Ctrl + C] to stop."
+    wait "$SUPERVISOR_PID"
 fi

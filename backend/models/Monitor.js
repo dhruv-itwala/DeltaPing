@@ -15,17 +15,26 @@ const monitorSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ['http', 'keepalive', 'tcp', 'keyword', 'ssl'],
+      enum: ['http', 'keepalive', 'tcp', 'dns', 'keyword', 'ssl'],
       default: 'keepalive',
       index: true,
     },
     url: {
       type: String,
-      required: [true, 'Please provide a target URL'],
+      required: [true, 'Please provide a target URL or hostname'],
       trim: true,
     },
     port: {
       type: Number,
+      default: null,
+    },
+    dnsRecordType: {
+      type: String,
+      enum: ['A', 'AAAA', 'CNAME', 'MX', 'TXT'],
+      default: 'A',
+    },
+    dnsExpectedValue: {
+      type: String,
       default: null,
     },
     interval: {
@@ -34,7 +43,7 @@ const monitorSchema = new mongoose.Schema(
     },
     timeout: {
       type: Number,
-      default: 15000, // 15s default
+      default: 15000,
     },
     method: {
       type: String,
@@ -66,9 +75,15 @@ const monitorSchema = new mongoose.Schema(
     },
     activeHours: {
       enabled: { type: Boolean, default: false },
-      startHour: { type: Number, default: 8 },  // 8 AM
-      endHour: { type: Number, default: 23 },   // 11 PM
+      startHour: { type: Number, default: 8 },
+      endHour: { type: Number, default: 23 },
       timezone: { type: String, default: 'UTC' },
+    },
+
+    // Maintenance Window (suppresses outage alerts during deploys)
+    maintenanceUntil: {
+      type: Date,
+      default: null,
     },
 
     // Status & Reliability Telemetry
@@ -122,6 +137,10 @@ const monitorSchema = new mongoose.Schema(
     },
 
     // SSL Inspection
+    sslLastCheckedAt: {
+      type: Date,
+      default: null,
+    },
     sslInfo: {
       valid: { type: Boolean, default: true },
       issuer: { type: String, default: '' },
@@ -147,4 +166,3 @@ const monitorSchema = new mongoose.Schema(
 monitorSchema.index({ isActive: 1, status: 1 });
 
 export default mongoose.model('Monitor', monitorSchema);
-

@@ -315,6 +315,35 @@
   padding: var(--space-6) var(--space-8);
 }
 
+.broadcastBanner {
+  width: 100%;
+  padding: 10px var(--space-8);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.broadcastInfo {
+  background-color: var(--color-primary-subtle);
+  color: var(--color-text-primary);
+  border-bottom-color: var(--color-primary-border);
+}
+
+.broadcastWarning {
+  background-color: var(--color-status-coldboot-bg);
+  color: var(--color-status-coldboot);
+  border-bottom-color: var(--color-status-coldboot-border);
+}
+
+.broadcastCritical {
+  background-color: var(--color-status-down-bg);
+  color: var(--color-status-down);
+  border-bottom-color: var(--color-status-down-border);
+}
+
 .mobileOverlay {
   display: none;
 }

@@ -14,9 +14,12 @@ import {
   Clock,
   Zap,
   Server,
+  Megaphone,
+  Send,
+  Trash2,
 } from 'lucide-react';
 import { AdminAuthProvider, useAdminAuth } from './context/AdminAuthContext.jsx';
-import { ToastProvider } from './context/ToastContext.jsx';
+import { ToastProvider, useToast } from './context/ToastContext.jsx';
 import AdminLogin from './pages/AdminLogin.jsx';
 import AdminUsers from './pages/AdminUsers.jsx';
 import AdminMonitors from './pages/AdminMonitors.jsx';
@@ -30,9 +33,14 @@ const NAV_TABS = [
 
 function AdminDashboardView() {
   const { adminUser, logout } = useAdminAuth();
+  const toast = useToast();
   const [activeTab, setActiveTab] = useState('overview');
   const [mobileOpen, setMobileOpen] = useState(false);
   const [stats, setStats] = useState(null);
+  const [broadcastText, setBroadcastText] = useState('');
+  const [broadcastLevel, setBroadcastLevel] = useState('info');
+  const [broadcastActive, setBroadcastActive] = useState(false);
+  const [savingBroadcast, setSavingBroadcast] = useState(false);
 
   const fetchStats = async () => {
     try {
@@ -46,11 +54,68 @@ function AdminDashboardView() {
     }
   };
 
+  const fetchBroadcast = async () => {
+    try {
+      const token = localStorage.getItem('adminAuthToken');
+      const res = await axios.get('/api/admin/broadcast', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const b = res.data?.broadcast;
+      if (b) {
+        setBroadcastText(b.text || '');
+        setBroadcastLevel(b.level || 'info');
+        setBroadcastActive(Boolean(b.active));
+      }
+    } catch {
+      // Ignore broadcast init fetch failures
+    }
+  };
+
   useEffect(() => {
     fetchStats();
+    fetchBroadcast();
     const interval = setInterval(fetchStats, 10000);
     return () => clearInterval(interval);
   }, []);
+
+  const handleSaveBroadcast = async (e) => {
+    e.preventDefault();
+    setSavingBroadcast(true);
+    try {
+      const token = localStorage.getItem('adminAuthToken');
+      const res = await axios.post(
+        '/api/admin/broadcast',
+        { text: broadcastText, level: broadcastLevel, active: broadcastActive },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      setBroadcastActive(Boolean(res.data?.broadcast?.active));
+      toast.success('Broadcast updated', res.data?.message || 'Broadcast state saved.');
+    } catch (err) {
+      toast.error('Broadcast update failed', err.response?.data?.message || err.message);
+    } finally {
+      setSavingBroadcast(false);
+    }
+  };
+
+  const handleClearBroadcast = async () => {
+    setSavingBroadcast(true);
+    try {
+      const token = localStorage.getItem('adminAuthToken');
+      await axios.post(
+        '/api/admin/broadcast',
+        { text: '', level: 'info', active: false },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      setBroadcastText('');
+      setBroadcastLevel('info');
+      setBroadcastActive(false);
+      toast.info('Broadcast cleared', 'Removed active system banner from all user sessions.');
+    } catch (err) {
+      toast.error('Clear failed', err.response?.data?.message || err.message);
+    } finally {
+      setSavingBroadcast(false);
+    }
+  };
 
   const selectTab = (id) => {
     setActiveTab(id);
@@ -233,6 +298,75 @@ function AdminDashboardView() {
                     <div className={styles.archValue}>30 Days Rolling Purge</div>
                   </div>
                 </div>
+              </div>
+
+              <div className={styles.archCard}>
+                <div className={styles.broadcastHeader}>
+                  <div className={styles.archTitle} style={{ marginBottom: 0 }}>
+                    <Megaphone size={17} style={{ color: 'var(--color-admin-accent)' }} />
+                    <span>Global System Broadcast Banner</span>
+                  </div>
+                  <span
+                    className={`${styles.broadcastBadge} ${
+                      broadcastActive ? styles.broadcastBadgeOn : ''
+                    }`}
+                  >
+                    {broadcastActive ? 'Live on User Dashboards' : 'Inactive'}
+                  </span>
+                </div>
+
+                <form className={styles.broadcastForm} onSubmit={handleSaveBroadcast}>
+                  <div className={styles.broadcastControls}>
+                    <input
+                      type="text"
+                      className={styles.broadcastInput}
+                      placeholder="Announcement shown across all active DeltaPing user workspaces..."
+                      value={broadcastText}
+                      onChange={(e) => setBroadcastText(e.target.value)}
+                    />
+                    <select
+                      className={styles.broadcastSelect}
+                      value={broadcastLevel}
+                      onChange={(e) => setBroadcastLevel(e.target.value)}
+                      aria-label="Broadcast severity level"
+                    >
+                      <option value="info">Info (Blue)</option>
+                      <option value="warning">Warning (Amber)</option>
+                      <option value="critical">Critical (Red)</option>
+                    </select>
+                  </div>
+
+                  <div className={styles.broadcastFooter}>
+                    <label className={styles.broadcastCheck}>
+                      <input
+                        type="checkbox"
+                        checked={broadcastActive}
+                        onChange={(e) => setBroadcastActive(e.target.checked)}
+                      />
+                      <span>Enable live banner immediately (pushed via SSE)</span>
+                    </label>
+
+                    <div className={styles.broadcastBtns}>
+                      <button
+                        type="button"
+                        className={styles.btnClearBroadcast}
+                        disabled={savingBroadcast}
+                        onClick={handleClearBroadcast}
+                      >
+                        <Trash2 size={14} />
+                        <span>Clear</span>
+                      </button>
+                      <button
+                        type="submit"
+                        className={styles.btnSaveBroadcast}
+                        disabled={savingBroadcast}
+                      >
+                        <Send size={14} />
+                        <span>{savingBroadcast ? 'Publishing...' : 'Publish Broadcast'}</span>
+                      </button>
+                    </div>
+                  </div>
+                </form>
               </div>
             </>
           )}

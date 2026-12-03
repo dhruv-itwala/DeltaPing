@@ -1,17 +1,147 @@
 import tls from 'tls';
+import net from 'net';
+import dns from 'dns';
 import { URL } from 'url';
 
 /**
  * Probe Service
- * High-performance HTTP/HEAD/GET probe runner with Render cold-boot detection.
+ * Multi-protocol synthetic probe runner (HTTP/Keep-Alive, TCP Port, DNS, SSL)
  */
 class ProbeService {
+  extractHostname(target) {
+    try {
+      if (/^https?:\/\//i.test(target)) {
+        return new URL(target).hostname;
+      }
+      return target.trim().split('/')[0].split(':')[0];
+    } catch {
+      return target.trim();
+    }
+  }
+
   /**
-   * Execute an HTTP probe against a monitor target
-   * @param {Object} monitor - Mongoose Monitor document
-   * @returns {Promise<Object>} Probe result telemetry
+   * Dispatch probe by monitor protocol type
    */
   async executeProbe(monitor) {
+    if (monitor.type === 'tcp') {
+      return this.executeTcpProbe(monitor);
+    }
+    if (monitor.type === 'dns') {
+      return this.executeDnsProbe(monitor);
+    }
+    return this.executeHttpProbe(monitor);
+  }
+
+  /**
+   * TCP Port Handshake Probe (PostgreSQL 5432, Redis 6379, SSH 22, etc.)
+   */
+  async executeTcpProbe(monitor) {
+    const start = performance.now();
+    const host = this.extractHostname(monitor.url);
+    const port = Number(monitor.port || 80);
+    const timeoutMs = Number(monitor.timeout || 10000);
+
+    return new Promise((resolve) => {
+      let settled = false;
+      const socket = net.createConnection({ host, port });
+      socket.setTimeout(timeoutMs);
+
+      const finish = (result) => {
+        if (settled) return;
+        settled = true;
+        socket.destroy();
+        resolve(result);
+      };
+
+      socket.on('connect', () => {
+        const latencyMs = Math.round(performance.now() - start);
+        finish({
+          status: 'UP',
+          statusCode: port,
+          latencyMs,
+          isColdBoot: false,
+          errorMessage: null,
+        });
+      });
+
+      socket.on('timeout', () => {
+        const latencyMs = Math.round(performance.now() - start);
+        finish({
+          status: 'DOWN',
+          statusCode: null,
+          latencyMs,
+          isColdBoot: false,
+          errorMessage: `TCP connection to ${host}:${port} timed out after ${timeoutMs}ms`,
+        });
+      });
+
+      socket.on('error', (err) => {
+        const latencyMs = Math.round(performance.now() - start);
+        finish({
+          status: 'DOWN',
+          statusCode: null,
+          latencyMs,
+          isColdBoot: false,
+          errorMessage: err.message || `TCP connection refused on ${host}:${port}`,
+        });
+      });
+    });
+  }
+
+  /**
+   * DNS Resolution Probe (A, AAAA, CNAME, MX, TXT)
+   */
+  async executeDnsProbe(monitor) {
+    const start = performance.now();
+    const host = this.extractHostname(monitor.url);
+    const recordType = monitor.dnsRecordType || 'A';
+
+    try {
+      const records = await dns.promises.resolve(host, recordType);
+      const latencyMs = Math.round(performance.now() - start);
+
+      const flatRecords = records.map((r) =>
+        typeof r === 'string' ? r : r.exchange ? `${r.priority} ${r.exchange}` : JSON.stringify(r)
+      );
+
+      if (monitor.dnsExpectedValue) {
+        const matched = flatRecords.some((rec) =>
+          rec.toLowerCase().includes(monitor.dnsExpectedValue.trim().toLowerCase())
+        );
+        if (!matched) {
+          return {
+            status: 'DOWN',
+            statusCode: 0,
+            latencyMs,
+            isColdBoot: false,
+            errorMessage: `DNS ${recordType} record mismatch. Found: ${flatRecords.join(', ')}`,
+          };
+        }
+      }
+
+      return {
+        status: 'UP',
+        statusCode: flatRecords.length,
+        latencyMs,
+        isColdBoot: false,
+        errorMessage: null,
+      };
+    } catch (err) {
+      const latencyMs = Math.round(performance.now() - start);
+      return {
+        status: 'DOWN',
+        statusCode: null,
+        latencyMs,
+        isColdBoot: false,
+        errorMessage: `DNS ${recordType} lookup failed for ${host}: ${err.code || err.message}`,
+      };
+    }
+  }
+
+  /**
+   * HTTP / HTTPS Keep-Alive & Keyword Probe
+   */
+  async executeHttpProbe(monitor) {
     const start = performance.now();
     let isColdBoot = false;
 
@@ -23,7 +153,6 @@ class ProbeService {
         Accept: '*/*',
       };
 
-      // Merge user-defined custom headers
       if (monitor.headers) {
         if (monitor.headers instanceof Map) {
           monitor.headers.forEach((val, key) => {
@@ -45,7 +174,7 @@ class ProbeService {
 
       if (['POST', 'PUT'].includes(method) && monitor.body) {
         requestOptions.body = monitor.body;
-        if (!headers['Content-Type']) {
+        if (!headers['Content-Type'] && !headers['content-type']) {
           headers['Content-Type'] = 'application/json';
         }
       }
@@ -53,16 +182,16 @@ class ProbeService {
       const response = await fetch(monitor.url, requestOptions);
       const latencyMs = Math.round(performance.now() - start);
 
-      // Cold Boot Detection: Render free tiers take 20-50s to boot from sleep
       if (latencyMs >= 18000 && response.ok) {
         isColdBoot = true;
       }
 
-      // Validate HTTP Status Code
-      const expectedCodes = monitor.expectedStatusCodes || [200, 201, 204, 301, 302];
+      const expectedCodes =
+        monitor.expectedStatusCodes && monitor.expectedStatusCodes.length > 0
+          ? monitor.expectedStatusCodes
+          : [200, 201, 204, 301, 302];
       const isStatusExpected = expectedCodes.includes(response.status);
 
-      // Validate Keyword matching if required
       let keywordMatched = true;
       if (monitor.keyword && method !== 'HEAD') {
         const text = await response.text();
@@ -106,8 +235,6 @@ class ProbeService {
 
   /**
    * Check SSL/TLS Certificate Expiry
-   * @param {string} targetUrl 
-   * @returns {Promise<Object>}
    */
   async checkSSLExpiry(targetUrl) {
     try {
@@ -165,4 +292,3 @@ class ProbeService {
 }
 
 export const probeService = new ProbeService();
-
